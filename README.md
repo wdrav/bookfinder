@@ -79,3 +79,7 @@ If you downloaded the ZIP instead, download it again and repeat the install step
 ## Notes
 
 Only download books you have the right to access. Standard Ebooks, Project Gutenberg and Wikisource are public domain. Check the rules for your country before using other sources.
+
+## License
+
+Released under the [MIT License](LICENSE).
