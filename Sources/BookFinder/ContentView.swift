@@ -13,7 +13,6 @@ struct ContentView: View {
     @State private var didCheckLogin = false
     @State private var loginEmail = ""
     @State private var loginPassword = ""
-    @AppStorage("cleanBooks") private var cleanBooks = true
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
 
@@ -53,9 +52,6 @@ struct ContentView: View {
                 }
             }
             .frame(height: 320)
-
-            Toggle("Rebuild scanned books for proper formatting", isOn: $cleanBooks)
-                .font(.callout)
 
             Divider()
             HStack {
@@ -151,7 +147,7 @@ struct ContentView: View {
     private func download(_ book: Book) async {
         downloading.insert(book.id)
         do {
-            let result = try await BookSearch.download(book, improve: cleanBooks)
+            let result = try await BookSearch.download(book, improve: true)
             saved[book.id] = result.file
             message = "Saved “\(book.title)” to Downloads. \(result.summary)"
         } catch {
