@@ -11,6 +11,7 @@ enum Source: String, CaseIterable {
     case gutenberg = "Project Gutenberg"
     case wikisource = "Wikisource"
     case archive = "Internet Archive"
+    case openLibrary = "Open Library"
 
     /// Short description shown under each result.
     var note: String {
@@ -19,6 +20,7 @@ enum Source: String, CaseIterable {
         case .gutenberg: return "Project Gutenberg · proofread"
         case .wikisource: return "Wikisource · proofread"
         case .archive: return "Internet Archive · scanned book"
+        case .openLibrary: return "Open Library"
         }
     }
 }
@@ -30,6 +32,8 @@ struct Book: Identifiable, Hashable {
     let source: Source
     let downloadURL: URL?  // Direct EPUB link (everything except Internet Archive)
     let archiveID: String? // Internet Archive: files are looked up at download time
+    var pageURL: URL? = nil // Open Library: the book's page, for borrowing or details
+    var detail: String? = nil // Overrides the source note under the result
 }
 
 /// What happened during a download, shown to the person afterwards.
@@ -59,7 +63,12 @@ enum BookSearch {
         async let g: [Book] = (try? await gutenberg(query)) ?? []
         async let ws: [Book] = (try? await wikisource(query)) ?? []
         async let a: [Book] = (try? await archive(query)) ?? []
-        return await se + g + ws + a
+        async let ol: [Book] = (try? await openLibrary(query)) ?? []
+        let archiveBooks = await a
+        // Skip Open Library entries that are already listed as Internet Archive downloads.
+        let known = Set(archiveBooks.compactMap(\.archiveID))
+        let olBooks = await ol.filter { $0.archiveID.map { !known.contains($0) } ?? true }
+        return await se + g + ws + archiveBooks + olBooks
     }
 
     // MARK: Standard Ebooks (OPDS catalog feed)
@@ -184,6 +193,48 @@ enum BookSearch {
             Book(id: "a-\(d.identifier)", title: d.title ?? d.identifier,
                  author: (d.creator?.text ?? "").ifEmpty("Unknown author"),
                  source: .archive, downloadURL: nil, archiveID: d.identifier)
+        }
+    }
+
+    // MARK: Open Library (catalog lookup; finds borrowable and non-free editions too)
+
+    private struct OLResponse: Decodable { let docs: [OLDoc] }
+    private struct OLDoc: Decodable {
+        let key: String
+        let title: String?
+        let author_name: [String]?
+        let ebook_access: String?
+        let ia: [String]?
+    }
+
+    static func openLibrary(_ query: String) async throws -> [Book] {
+        var c = URLComponents(string: "https://openlibrary.org/search.json")!
+        c.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "limit", value: "10"),
+            URLQueryItem(name: "fields", value: "key,title,author_name,ebook_access,ia"),
+        ]
+        let response: OLResponse = try await fetchJSON(c.url!)
+        return response.docs.compactMap { d in
+            guard let title = d.title else { return nil }
+            let page = URL(string: "https://openlibrary.org\(d.key)")
+            let author = (d.author_name ?? []).prefix(3).joined(separator: "; ").ifEmpty("Unknown author")
+            switch d.ebook_access {
+            case "public":
+                // Freely downloadable: handled through the Internet Archive's files.
+                guard let ia = d.ia?.first else { return nil }
+                return Book(id: "ol-\(d.key)", title: title, author: author, source: .openLibrary,
+                            downloadURL: nil, archiveID: ia, pageURL: page,
+                            detail: "Open Library · free to download")
+            case "borrowable":
+                return Book(id: "ol-\(d.key)", title: title, author: author, source: .openLibrary,
+                            downloadURL: nil, archiveID: nil, pageURL: page,
+                            detail: "Open Library · borrow online (can't be downloaded here)")
+            default:
+                return Book(id: "ol-\(d.key)", title: title, author: author, source: .openLibrary,
+                            downloadURL: nil, archiveID: nil, pageURL: page,
+                            detail: "Open Library · no free ebook, see library options")
+            }
         }
     }
 
