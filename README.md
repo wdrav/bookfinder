@@ -52,7 +52,7 @@ To start it at login, add Book Finder in System Settings → General → Login I
 
 On first launch Book Finder asks for your Z-Library email and password. You can click **Skip** and use the other sources without it.
 
-- The current site is available on [1lib.sk](1lib.sk)
+- The current site is available on 1lib.sk
 - Change it later with **Z-Library Login…** at the bottom of the window. Saved details are filled in for you.
 - Credentials are stored in `~/Library/Application Support/BookFinder/.env`, readable only by you.
 - You can also set `ZLIB_EMAIL` and `ZLIB_PASSWORD` as environment variables, or put them in a `.env` file next to the app.
