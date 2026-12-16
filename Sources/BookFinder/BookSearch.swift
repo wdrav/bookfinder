@@ -12,6 +12,7 @@ enum Source: String, CaseIterable {
     case wikisource = "Wikisource"
     case archive = "Internet Archive"
     case openLibrary = "Open Library"
+    case zlibrary = "Z-Library"
 
     /// Short description shown under each result.
     var note: String {
@@ -21,6 +22,7 @@ enum Source: String, CaseIterable {
         case .wikisource: return "Wikisource · proofread"
         case .archive: return "Internet Archive · scanned book"
         case .openLibrary: return "Open Library"
+        case .zlibrary: return "Z-Library · login required"
         }
     }
 }
@@ -32,8 +34,10 @@ struct Book: Identifiable, Hashable {
     let source: Source
     let downloadURL: URL?  // Direct EPUB link (everything except Internet Archive)
     let archiveID: String? // Internet Archive: files are looked up at download time
-    var pageURL: URL? = nil // Open Library: the book's page, for borrowing or details
+    var pageURL: URL? = nil // Open Library/Z-Library: the book's page
     var detail: String? = nil // Overrides the source note under the result
+    var zlibraryID: Int? = nil
+    var zlibraryHash: String? = nil
 }
 
 /// What happened during a download, shown to the person afterwards.
@@ -64,11 +68,16 @@ enum BookSearch {
         async let ws: [Book] = (try? await wikisource(query)) ?? []
         async let a: [Book] = (try? await archive(query)) ?? []
         async let ol: [Book] = (try? await openLibrary(query)) ?? []
+        async let zl: [Book] = (try? await zlibrary(query)) ?? []
         let archiveBooks = await a
+        let zlibraryBooks = await zl
         // Skip Open Library entries that are already listed as Internet Archive downloads.
         let known = Set(archiveBooks.compactMap(\.archiveID))
         let olBooks = await ol.filter { $0.archiveID.map { !known.contains($0) } ?? true }
-        return await se + g + ws + archiveBooks + olBooks
+        let all = await se + g + ws + zlibraryBooks + archiveBooks + olBooks
+        // Standard Ebooks results always appear first when available (preserve order otherwise).
+        let standard = all.filter { $0.source == .standardEbooks }
+        return standard + all.filter { $0.source != .standardEbooks }
     }
 
     // MARK: Standard Ebooks (OPDS catalog feed)
@@ -196,6 +205,26 @@ enum BookSearch {
         }
     }
 
+    // MARK: Z-Library (browser-backed API session)
+
+    static func zlibrary(_ query: String) async throws -> [Book] {
+        let results = try await ZLibraryClient.shared.search(query)
+        return results.compactMap { b in
+            guard let id = b.id, let hash = b.hash, let title = b.title, !title.isEmpty else { return nil }
+            let page = b.href.flatMap { URL(string: $0) }
+            let meta = [b.ext?.uppercased(), b.language]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            return Book(id: "z-\(id)-\(hash)", title: title,
+                        author: (b.author ?? "").ifEmpty("Unknown author"),
+                        source: .zlibrary, downloadURL: nil, archiveID: nil,
+                        pageURL: page,
+                        detail: "Z-Library · \(meta.isEmpty ? "EPUB" : meta)",
+                        zlibraryID: id, zlibraryHash: hash)
+        }
+    }
+
     // MARK: Open Library (catalog lookup; finds borrowable and non-free editions too)
 
     private struct OLResponse: Decodable { let docs: [OLDoc] }
@@ -287,6 +316,12 @@ enum BookSearch {
                     }
                 }
             }
+        } else if let zid = book.zlibraryID, let zhash = book.zlibraryHash {
+            let (filename, data) = try await ZLibraryClient.shared.download(id: zid, hash: zhash)
+            let ext = (filename as NSString).pathExtension
+            finished = work.appendingPathComponent("book.\(ext.isEmpty ? "epub" : ext)")
+            try data.write(to: finished)
+            summary = "Downloaded the Z-Library edition."
         } else {
             throw BookError.noEPUB
         }

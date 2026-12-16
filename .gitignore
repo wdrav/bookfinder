@@ -1,3 +1,4 @@
 .build/
 BookFinder.app/
 .DS_Store
+.env

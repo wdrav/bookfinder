@@ -81,7 +81,7 @@ struct ContentView: View {
                 Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
             } else if downloading.contains(book.id) {
                 ProgressView().controlSize(.small)
-            } else if book.downloadURL == nil, book.archiveID == nil, let page = book.pageURL {
+            } else if book.downloadURL == nil, book.archiveID == nil, book.zlibraryID == nil, let page = book.pageURL {
                 Button("Open") { NSWorkspace.shared.open(page) }
             } else {
                 Button("Download") { Task { await download(book) } }
