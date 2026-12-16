@@ -9,6 +9,10 @@ struct ContentView: View {
     @State private var message: String?
     @State private var downloading: Set<String> = []
     @State private var saved: [String: URL] = [:]
+    @State private var showingLogin = false
+    @State private var didCheckLogin = false
+    @State private var loginEmail = ""
+    @State private var loginPassword = ""
     @AppStorage("cleanBooks") private var cleanBooks = true
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
@@ -55,7 +59,7 @@ struct ContentView: View {
 
             Divider()
             HStack {
-                Button("Not here? Search Open Library") { openOpenLibrary() }
+                Button("Z-Library Login…") { showingLogin = true }
                     .buttonStyle(.link)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
@@ -64,6 +68,48 @@ struct ContentView: View {
         }
         .padding(12)
         .frame(width: 380)
+        .onAppear {
+            guard !didCheckLogin else { return }
+            didCheckLogin = true
+            if ZLibraryCredentials.load() == nil {
+                showingLogin = true
+            }
+        }
+        .sheet(isPresented: $showingLogin) {
+            loginPrompt
+        }
+    }
+
+    private var loginPrompt: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Z-Library Login").font(.headline)
+            Text("Enter your Z-Library account to search and download from Z-Library. You can skip this and add it later.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("Email", text: $loginEmail)
+                .textFieldStyle(.roundedBorder)
+            SecureField("Password", text: $loginPassword)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Skip") { showingLogin = false }
+                Spacer()
+                Button("Save") { saveLogin() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(loginEmail.trimmingCharacters(in: .whitespaces).isEmpty || loginPassword.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+    }
+
+    private func saveLogin() {
+        do {
+            try ZLibraryCredentials.save(email: loginEmail.trimmingCharacters(in: .whitespaces), password: loginPassword)
+            showingLogin = false
+        } catch {
+            message = "Couldn't save Z-Library login: \(error.localizedDescription)"
+        }
     }
 
     @ViewBuilder
@@ -97,7 +143,7 @@ struct ContentView: View {
         results = await BookSearch.search(trimmedQuery)
         isSearching = false
         if results.isEmpty {
-            message = "No free EPUBs found. Newer books usually aren't free — try the Open Library link below to borrow it."
+            message = "No free EPUBs found. Newer books usually aren't free."
         }
     }
 
@@ -112,12 +158,6 @@ struct ContentView: View {
             message = "Couldn't download that one: \(error.localizedDescription)"
         }
         downloading.remove(book.id)
-    }
-
-    private func openOpenLibrary() {
-        var c = URLComponents(string: "https://openlibrary.org/search")!
-        c.queryItems = [URLQueryItem(name: "q", value: trimmedQuery)]
-        if let url = c.url { NSWorkspace.shared.open(url) }
     }
 }
 #endif

@@ -329,6 +329,19 @@ enum ZLibraryCredentials {
         return nil
     }
 
+    static func save(email: String, password: String) throws {
+        let fm = FileManager.default
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let dir = support.appendingPathComponent("BookFinder", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent(".env")
+        let contents = "ZLIB_EMAIL=\(email)\nZLIB_PASSWORD=\(password)\n"
+        try contents.write(to: file, atomically: true, encoding: .utf8)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
     private static func parse(_ content: String) -> Credentials? {
         var values: [String: String] = [:]
         for line in content.components(separatedBy: .newlines) {
