@@ -55,7 +55,7 @@ struct ContentView: View {
 
             Divider()
             HStack {
-                Button("Z-Library Login…") { showingLogin = true }
+                Button("Z-Library Login…") { openLoginPrompt() }
                     .buttonStyle(.link)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
@@ -97,6 +97,14 @@ struct ContentView: View {
         }
         .padding(20)
         .frame(width: 360)
+    }
+
+    private func openLoginPrompt() {
+        if let creds = ZLibraryCredentials.load() {
+            loginEmail = creds.email
+            loginPassword = creds.password
+        }
+        showingLogin = true
     }
 
     private func saveLogin() {

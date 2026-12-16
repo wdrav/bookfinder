@@ -15,7 +15,6 @@ struct BookFinderApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
-    private let popover = NSPopover()
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -31,27 +30,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 button.title = "Books"
             }
             button.target = self
-            button.action = #selector(togglePopover)
+            button.action = #selector(showWindowAction)
         }
         statusItem = item
-
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: ContentView())
 
         // Show a window the first time so it's obvious the app started,
         // even if the menu bar is too crowded to show the icon.
         showWindow()
     }
 
-    @objc private func togglePopover() {
-        guard let button = statusItem?.button else { return }
-        if popover.isShown {
-            popover.performClose(nil)
-        } else {
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
-        }
+    @objc private func showWindowAction() {
+        showWindow()
     }
 
     // Opening the app again (from Applications, Spotlight, or Terminal) brings up the window.
@@ -60,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    private func showWindow() {
+    func showWindow() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: ContentView()))
             w.title = "Book Finder"
