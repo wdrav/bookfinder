@@ -55,11 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.title = "Book Finder"
             w.styleMask = [.titled, .closable, .miniaturizable]
             w.isReleasedWhenClosed = false
+            // Follow the user to whatever desktop they're on instead of
+            // switching back to the one where the window was first opened.
+            w.collectionBehavior.insert(.moveToActiveSpace)
             w.center()
             window = w
         }
-        NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 #endif
